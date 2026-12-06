@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Activa</string>
+    <string name="mvp_promise">Set a goal. Take daily action. Stay accountable with people like you.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_discover">Discover</string>
+    <string name="tab_circles">Circles</string>
+    <string name="tab_profile">Profile</string>
+    <string name="reminder_channel_name">Daily Goal Reminders</string>
+    <string name="reminder_channel_desc">One clear daily reminder and check-in nudge at your chosen time.</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

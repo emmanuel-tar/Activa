@@ -1,0 +1,6 @@
+{
+  "name": "Activa",
+  "description": "Goal-action and accountability app that turns goals into daily action, weekly reflection, and goal-aligned Circles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

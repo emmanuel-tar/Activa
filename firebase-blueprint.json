@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account, preferences, and privacy settings stored under users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "name": { "type": "string", "description": "First or display name." },
+        "email": { "type": "string", "description": "User email address." },
+        "goalCategories": { "type": "array", "description": "Selected goal categories (1-7)." },
+        "cityOrOnline": { "type": "string", "description": "Preferred city or Online only." },
+        "language": { "type": "string", "description": "Preferred language." },
+        "reminderHour": { "type": "integer", "description": "Daily reminder hour (0-23)." },
+        "reminderMinute": { "type": "integer", "description": "Daily reminder minute (0-59)." },
+        "reviewDay": { "type": "string", "description": "Preferred weekly review day." },
+        "commitmentLevel": { "type": "string", "enum": ["LIGHT", "STEADY", "INTENSIVE"] },
+        "shareGoalWithCircle": { "type": "boolean" },
+        "shareProgressWithCircle": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "savedResourceIds": { "type": "array" },
+        "blockedUserIds": { "type": "array" },
+        "mutedUserIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client writes FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client writes FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "email", "goalCategories", "cityOrOnline", "language", "reminderHour", "reminderMinute", "reviewDay", "commitmentLevel", "shareGoalWithCircle", "shareProgressWithCircle", "onboardingCompleted", "savedResourceIds", "blockedUserIds", "mutedUserIds", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Individual user goal stored under users/{userId}/goals/{goalId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["CAREER", "BUSINESS", "EDUCATION", "FITNESS", "FINANCE", "PERSONAL_GROWTH", "CREATIVE"] },
+        "goalTag": { "type": "string" },
+        "deadlineMillis": { "type": "integer" },
+        "successMeasure": { "type": "string" },
+        "weeklyTarget": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "PAUSED", "COMPLETED", "CLOSED"] },
+        "streakCount": { "type": "integer" },
+        "completedActionsCount": { "type": "integer" },
+        "lastActionDate": { "type": "string" },
+        "snoozedUntilMillis": { "type": "integer" },
+        "milestoneTitle": { "type": "string" },
+        "milestoneCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "goalTag", "deadlineMillis", "successMeasure", "weeklyTarget", "status", "streakCount", "completedActionsCount", "milestoneTitle", "milestoneCompleted", "createdAt", "updatedAt"]
+    },
+    "GoalAction": {
+      "title": "GoalAction",
+      "description": "Action item (monthly milestone, weekly task, daily action, recovery action) under users/{userId}/goals/{goalId}/actions/{actionId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "goalId": { "type": "string" },
+        "title": { "type": "string" },
+        "actionType": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY"] },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "MISSED"] },
+        "dueDate": { "type": "string" },
+        "completedDate": { "type": "string" },
+        "recoveryAction": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goalId", "title", "actionType", "status", "dueDate", "recoveryAction", "createdAt", "updatedAt"]
+    },
+    "WeeklyReview": {
+      "title": "WeeklyReview",
+      "description": "Weekly personal reflection saved under users/{userId}/goals/{goalId}/reviews/{reviewId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "goalId": { "type": "string" },
+        "weekKey": { "type": "string" },
+        "completedSummary": { "type": "string" },
+        "blockers": { "type": "string" },
+        "nextPriority": { "type": "string" },
+        "goalDecision": { "type": "string", "enum": ["KEEP", "ADJUST", "PAUSE", "CLOSE"] },
+        "actionsCompletedThisWeek": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goalId", "weekKey", "completedSummary", "blockers", "nextPriority", "goalDecision", "actionsCompletedThisWeek", "createdAt", "updatedAt"]
+    },
+    "Circle": {
+      "title": "Circle",
+      "description": "Goal-aligned accountability Circle of 2-6 members.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "goalCategory": { "type": "string" },
+        "goalTag": { "type": "string" },
+        "privacySetting": { "type": "string", "enum": ["PRIVATE", "DISCOVERABLE"] },
+        "discoverable": { "type": "boolean" },
+        "memberLimit": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "memberCount": { "type": "integer" },
+        "blockedUids": { "type": "array" },
+        "checkInDay": { "type": "string" },
+        "commitmentLevel": { "type": "string" },
+        "cityOrOnline": { "type": "string" },
+        "language": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "adminUserId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "goalCategory", "goalTag", "privacySetting", "discoverable", "memberLimit", "memberUids", "memberCount", "blockedUids", "checkInDay", "commitmentLevel", "cityOrOnline", "language", "inviteCode", "adminUserId", "createdAt", "updatedAt"]
+    },
+    "CircleMember": {
+      "title": "CircleMember",
+      "description": "Circle member accountability summary under circles/{circleId}/members/{memberId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "circleId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "goalTitle": { "type": "string" },
+        "weeklyTarget": { "type": "integer" },
+        "weeklyCompleted": { "type": "integer" },
+        "streakCount": { "type": "integer" },
+        "shareProgress": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["ADMIN", "MEMBER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "LEFT", "REMOVED"] },
+        "circleMemberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "circleId", "displayName", "goalTitle", "weeklyTarget", "weeklyCompleted", "streakCount", "shareProgress", "role", "status", "circleMemberUids", "createdAt", "updatedAt"]
+    },
+    "CircleCheckin": {
+      "title": "CircleCheckin",
+      "description": "Weekly group check-in under circles/{circleId}/checkins/{checkinId}.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "weekKey": { "type": "string" },
+        "completedActions": { "type": "string" },
+        "blockers": { "type": "string" },
+        "nextPriority": { "type": "string" },
+        "reactions": { "type": "object" },
+        "circleMemberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "userId", "authorName", "weekKey", "completedActions", "blockers", "nextPriority", "reactions", "circleMemberUids", "createdAt", "updatedAt"]
+    },
+    "GroupChallenge": {
+      "title": "GroupChallenge",
+      "description": "Short group challenge under circles/{circleId}/challenges/{challengeId}.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "name": { "type": "string" },
+        "goalCategory": { "type": "string" },
+        "targetAction": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] },
+        "participantUids": { "type": "array" },
+        "dailyCheckins": { "type": "object" },
+        "circleMemberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "createdByUid", "name", "goalCategory", "targetAction", "durationDays", "startDate", "endDate", "status", "participantUids", "dailyCheckins", "circleMemberUids", "createdAt", "updatedAt"]
+    },
+    "ResourceItem": {
+      "title": "ResourceItem",
+      "description": "Admin-curated resource or opportunity under resources/{resourceId}.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "resourceType": { "type": "string" },
+        "kind": { "type": "string", "enum": ["RESOURCE", "OPPORTUNITY"] },
+        "link": { "type": "string" },
+        "locationRelevance": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "resourceType", "kind", "link", "locationRelevance", "published", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Abuse/safety report moderation queue under reports/{reportId}.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["MEMBER", "CIRCLE", "CHECKIN"] },
+        "targetId": { "type": "string" },
+        "circleId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetType", "targetId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Retention and feature usage analytics event under analytics_events/{eventId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "metadata": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "metadata", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and privacy settings."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "User's personal goals (max 3 active)."
+    },
+    "/users/{userId}/goals/{goalId}/actions/{actionId}": {
+      "schema": { "$ref": "#/entities/GoalAction" },
+      "description": "Milestones, weekly tasks, daily actions, and recovery actions for a goal."
+    },
+    "/users/{userId}/goals/{goalId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/WeeklyReview" },
+      "description": "Weekly personal review entries for a goal."
+    },
+    "/circles/{circleId}": {
+      "schema": { "$ref": "#/entities/Circle" },
+      "description": "Activa accountability Circles (2-6 members)."
+    },
+    "/circles/{circleId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/CircleMember" },
+      "description": "Circle member progress summaries."
+    },
+    "/circles/{circleId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/CircleCheckin" },
+      "description": "Weekly group check-ins and encouragement reactions."
+    },
+    "/circles/{circleId}/challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/GroupChallenge" },
+      "description": "7/14/21/30-day group challenges."
+    },
+    "/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/ResourceItem" },
+      "description": "Admin-curated resources and opportunities feed."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Safety and abuse reporting moderation queue."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Append-only retention and feature usage metrics."
+    }
+  }
+}

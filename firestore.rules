@@ -1,0 +1,658 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'emmanueltar14@gmail.com')
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['CAREER', 'BUSINESS', 'EDUCATION', 'FITNESS', 'FINANCE', 'PERSONAL_GROWTH', 'CREATIVE'];
+    }
+
+    function isValidDayOfWeek(day) {
+      return day in ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+    }
+
+    function isValidCommitment(level) {
+      return level in ['LIGHT', 'STEADY', 'INTENSIVE'];
+    }
+
+    function isValidTimestampField(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.goalCategories is list && data.goalCategories.size() >= 1 && data.goalCategories.size() <= 7 &&
+             data.goalCategories[0] is string &&
+             data.cityOrOnline is string && data.cityOrOnline.size() >= 1 && data.cityOrOnline.size() <= 60 &&
+             data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+             data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23 &&
+             data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59 &&
+             data.reviewDay is string && isValidDayOfWeek(data.reviewDay) &&
+             data.commitmentLevel is string && isValidCommitment(data.commitmentLevel) &&
+             data.shareGoalWithCircle is bool &&
+             data.shareProgressWithCircle is bool &&
+             data.onboardingCompleted is bool &&
+             data.savedResourceIds is list && data.savedResourceIds.size() <= 50 &&
+             (data.savedResourceIds.size() == 0 || data.savedResourceIds[0] is string) &&
+             data.blockedUserIds is list && data.blockedUserIds.size() <= 50 &&
+             (data.blockedUserIds.size() == 0 || data.blockedUserIds[0] is string) &&
+             data.mutedUserIds is list && data.mutedUserIds.size() <= 50 &&
+             (data.mutedUserIds.size() == 0 || data.mutedUserIds[0] is string) &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidGoal(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && isValidCategory(data.category) &&
+             data.goalTag is string && data.goalTag.size() >= 1 && data.goalTag.size() <= 60 &&
+             data.deadlineMillis is int && data.deadlineMillis > 0 &&
+             data.successMeasure is string && data.successMeasure.size() >= 1 && data.successMeasure.size() <= 160 &&
+             data.weeklyTarget is int && data.weeklyTarget >= 1 && data.weeklyTarget <= 10 &&
+             data.status is string && data.status in ['ACTIVE', 'PAUSED', 'COMPLETED', 'CLOSED'] &&
+             data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 10000 &&
+             data.completedActionsCount is int && data.completedActionsCount >= 0 && data.completedActionsCount <= 100000 &&
+             (!('lastActionDate' in data) || (data.lastActionDate is string && data.lastActionDate.size() <= 20)) &&
+             (!('snoozedUntilMillis' in data) || (data.snoozedUntilMillis is int && data.snoozedUntilMillis >= 0)) &&
+             data.milestoneTitle is string && data.milestoneTitle.size() >= 1 && data.milestoneTitle.size() <= 120 &&
+             data.milestoneCompleted is bool &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidGoalAction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.goalId is string && data.goalId.size() >= 1 && data.goalId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.actionType is string && data.actionType in ['DAILY', 'WEEKLY', 'MONTHLY'] &&
+             data.status is string && data.status in ['PENDING', 'COMPLETED', 'MISSED'] &&
+             data.dueDate is string && data.dueDate.size() <= 20 &&
+             (!('completedDate' in data) || (data.completedDate is string && data.completedDate.size() <= 20)) &&
+             data.recoveryAction is bool &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidWeeklyReview(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.goalId is string && data.goalId.size() >= 1 && data.goalId.size() <= 128 &&
+             data.weekKey is string && data.weekKey.size() >= 1 && data.weekKey.size() <= 20 &&
+             data.completedSummary is string && data.completedSummary.size() >= 1 && data.completedSummary.size() <= 500 &&
+             data.blockers is string && data.blockers.size() <= 500 &&
+             data.nextPriority is string && data.nextPriority.size() >= 1 && data.nextPriority.size() <= 300 &&
+             data.goalDecision is string && data.goalDecision in ['KEEP', 'ADJUST', 'PAUSE', 'CLOSE'] &&
+             data.actionsCompletedThisWeek is int && data.actionsCompletedThisWeek >= 0 && data.actionsCompletedThisWeek <= 1000 &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidCircle(data) {
+      return data.name is string && data.name.size() >= 3 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+             data.goalCategory is string && isValidCategory(data.goalCategory) &&
+             data.goalTag is string && data.goalTag.size() >= 1 && data.goalTag.size() <= 60 &&
+             data.privacySetting is string && data.privacySetting in ['PRIVATE', 'DISCOVERABLE'] &&
+             data.discoverable is bool &&
+             data.memberLimit is int && data.memberLimit >= 2 && data.memberLimit <= 6 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids[0] is string &&
+             data.memberCount is int && data.memberCount == data.memberUids.size() && data.memberCount <= data.memberLimit &&
+             data.blockedUids is list && data.blockedUids.size() <= 50 &&
+             (data.blockedUids.size() == 0 || data.blockedUids[0] is string) &&
+             data.checkInDay is string && isValidDayOfWeek(data.checkInDay) &&
+             data.commitmentLevel is string && isValidCommitment(data.commitmentLevel) &&
+             data.cityOrOnline is string && data.cityOrOnline.size() >= 1 && data.cityOrOnline.size() <= 60 &&
+             data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+             data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 16 &&
+             data.adminUserId is string && data.adminUserId.size() >= 1 && data.adminUserId.size() <= 128 &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidCircleMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.circleId is string && data.circleId.size() >= 1 && data.circleId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.goalTitle is string && data.goalTitle.size() <= 100 &&
+             data.weeklyTarget is int && data.weeklyTarget >= 1 && data.weeklyTarget <= 10 &&
+             data.weeklyCompleted is int && data.weeklyCompleted >= 0 && data.weeklyCompleted <= 100 &&
+             data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 10000 &&
+             data.shareProgress is bool &&
+             data.role is string && data.role in ['ADMIN', 'MEMBER'] &&
+             data.status is string && data.status in ['ACTIVE', 'LEFT', 'REMOVED'] &&
+             data.circleMemberUids is list && data.circleMemberUids.size() >= 1 && data.circleMemberUids.size() <= 6 &&
+             data.circleMemberUids[0] is string &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidCheckin(data) {
+      return data.circleId is string && data.circleId.size() >= 1 && data.circleId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.weekKey is string && data.weekKey.size() >= 1 && data.weekKey.size() <= 20 &&
+             data.completedActions is string && data.completedActions.size() >= 1 && data.completedActions.size() <= 500 &&
+             data.blockers is string && data.blockers.size() <= 500 &&
+             data.nextPriority is string && data.nextPriority.size() >= 1 && data.nextPriority.size() <= 300 &&
+             data.reactions is map && data.reactions.size() <= 6 &&
+             data.circleMemberUids is list && data.circleMemberUids.size() >= 1 && data.circleMemberUids.size() <= 6 &&
+             data.circleMemberUids[0] is string &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidChallenge(data) {
+      return data.circleId is string && data.circleId.size() >= 1 && data.circleId.size() <= 128 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.name is string && data.name.size() >= 3 && data.name.size() <= 80 &&
+             data.goalCategory is string && isValidCategory(data.goalCategory) &&
+             data.targetAction is string && data.targetAction.size() >= 3 && data.targetAction.size() <= 140 &&
+             data.durationDays is int && data.durationDays in [7, 14, 21, 30] &&
+             data.startDate is string && data.startDate.size() >= 1 && data.startDate.size() <= 20 &&
+             data.endDate is string && data.endDate.size() >= 1 && data.endDate.size() <= 20 &&
+             data.status is string && data.status in ['ACTIVE', 'COMPLETED'] &&
+             data.participantUids is list && data.participantUids.size() <= 6 &&
+             (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+             data.dailyCheckins is map && data.dailyCheckins.size() <= 200 &&
+             data.circleMemberUids is list && data.circleMemberUids.size() >= 1 && data.circleMemberUids.size() <= 6 &&
+             data.circleMemberUids[0] is string &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidResourceItem(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 3 && data.description.size() <= 300 &&
+             data.category is string && isValidCategory(data.category) &&
+             data.resourceType is string && data.resourceType.size() >= 2 && data.resourceType.size() <= 30 &&
+             data.kind is string && data.kind in ['RESOURCE', 'OPPORTUNITY'] &&
+             data.link is string && data.link.size() >= 5 && data.link.size() <= 300 &&
+             data.locationRelevance is string && data.locationRelevance.size() >= 1 && data.locationRelevance.size() <= 60 &&
+             data.published is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidReport(data) {
+      return data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             data.targetType is string && data.targetType in ['MEMBER', 'CIRCLE', 'CHECKIN'] &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             (!('circleId' in data) || (data.circleId is string && data.circleId.size() <= 128)) &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 300 &&
+             data.details is string && data.details.size() <= 500 &&
+             data.status is string && data.status in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 60 &&
+             data.metadata is string && data.metadata.size() <= 200 &&
+             isValidTimestampField(data.createdAt);
+    }
+
+    function isCircleMemberGet(circleId) {
+      return request.auth.uid in get(/databases/$(database)/documents/circles/$(circleId)).data.memberUids;
+    }
+
+    function isCircleMemberAfter(circleId) {
+      return request.auth.uid in getAfter(/databases/$(database)/documents/circles/$(circleId)).data.memberUids;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'email', 'goalCategories', 'cityOrOnline', 'language',
+                         'reminderHour', 'reminderMinute', 'reviewDay', 'commitmentLevel',
+                         'shareGoalWithCircle', 'shareProgressWithCircle', 'onboardingCompleted',
+                         'savedResourceIds', 'blockedUserIds', 'mutedUserIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'email', 'goalCategories', 'cityOrOnline', 'language',
+                         'reminderHour', 'reminderMinute', 'reviewDay', 'commitmentLevel',
+                         'shareGoalWithCircle', 'shareProgressWithCircle', 'onboardingCompleted',
+                         'savedResourceIds', 'blockedUserIds', 'mutedUserIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'email', 'goalCategories', 'cityOrOnline', 'language',
+                         'reminderHour', 'reminderMinute', 'reviewDay', 'commitmentLevel',
+                         'shareGoalWithCircle', 'shareProgressWithCircle', 'onboardingCompleted',
+                         'savedResourceIds', 'blockedUserIds', 'mutedUserIds', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId);
+
+      // User Goals subcollection
+      match /goals/{goalId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'category', 'goalTag', 'deadlineMillis',
+                           'successMeasure', 'weeklyTarget', 'status', 'streakCount',
+                           'completedActionsCount', 'milestoneTitle', 'milestoneCompleted',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'category', 'goalTag', 'deadlineMillis',
+                           'successMeasure', 'weeklyTarget', 'status', 'streakCount',
+                           'completedActionsCount', 'lastActionDate', 'snoozedUntilMillis',
+                           'milestoneTitle', 'milestoneCompleted', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGoal(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         isValidGoal(incoming()) &&
+                         existing().status != 'CLOSED' &&
+                         existing().status != 'COMPLETED' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'goalTag', 'deadlineMillis',
+                           'successMeasure', 'weeklyTarget', 'status', 'streakCount',
+                           'completedActionsCount', 'lastActionDate', 'snoozedUntilMillis',
+                           'milestoneTitle', 'milestoneCompleted', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId);
+
+        // Goal Actions subcollection
+        match /actions/{actionId} {
+          allow get, list: if isOwner(userId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(actionId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().goalId == goalId &&
+                           incoming().keys().hasAll([
+                             'userId', 'goalId', 'title', 'actionType', 'status',
+                             'dueDate', 'recoveryAction', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'goalId', 'title', 'actionType', 'status',
+                             'dueDate', 'completedDate', 'recoveryAction', 'createdAt', 'updatedAt'
+                           ]) &&
+                           isValidGoalAction(incoming()) &&
+                           existsAfter(/databases/$(database)/documents/users/$(userId)/goals/$(goalId));
+
+          allow update: if isOwner(userId) &&
+                           isValidId(actionId) &&
+                           isValidGoalAction(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().goalId == existing().goalId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'status', 'dueDate', 'completedDate', 'updatedAt'
+                           ]);
+
+          allow delete: if isOwner(userId);
+        }
+
+        // Goal Weekly Reviews subcollection
+        match /reviews/{reviewId} {
+          allow get, list: if isOwner(userId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(reviewId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().goalId == goalId &&
+                           incoming().keys().hasAll([
+                             'userId', 'goalId', 'weekKey', 'completedSummary', 'blockers',
+                             'nextPriority', 'goalDecision', 'actionsCompletedThisWeek',
+                             'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'goalId', 'weekKey', 'completedSummary', 'blockers',
+                             'nextPriority', 'goalDecision', 'actionsCompletedThisWeek',
+                             'createdAt', 'updatedAt'
+                           ]) &&
+                           isValidWeeklyReview(incoming()) &&
+                           exists(/databases/$(database)/documents/users/$(userId)/goals/$(goalId));
+
+          allow update: if isOwner(userId) &&
+                           isValidId(reviewId) &&
+                           isValidWeeklyReview(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().goalId == existing().goalId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'completedSummary', 'blockers', 'nextPriority', 'goalDecision',
+                             'actionsCompletedThisWeek', 'updatedAt'
+                           ]);
+
+          allow delete: if isOwner(userId);
+        }
+      }
+    }
+
+    // Activa Circles
+    match /circles/{circleId} {
+      allow get: if isSignedIn() && !(request.auth.uid in existing().blockedUids);
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().memberUids ||
+        existing().discoverable == true
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(circleId) &&
+                       incoming().adminUserId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().memberCount == 1 &&
+                       incoming().keys().hasAll([
+                         'name', 'description', 'goalCategory', 'goalTag', 'privacySetting',
+                         'discoverable', 'memberLimit', 'memberUids', 'memberCount', 'blockedUids',
+                         'checkInDay', 'commitmentLevel', 'cityOrOnline', 'language',
+                         'inviteCode', 'adminUserId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'description', 'goalCategory', 'goalTag', 'privacySetting',
+                         'discoverable', 'memberLimit', 'memberUids', 'memberCount', 'blockedUids',
+                         'checkInDay', 'commitmentLevel', 'cityOrOnline', 'language',
+                         'inviteCode', 'adminUserId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCircle(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(circleId) &&
+                       isValidCircle(incoming()) &&
+                       incoming().adminUserId == existing().adminUserId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         // Action 1: Join circle (non-blocked user adds self up to memberLimit)
+                         (!(request.auth.uid in existing().blockedUids) &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          existing().memberCount < existing().memberLimit &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])) ||
+                         // Action 2: Member leaves circle (non-admin removes self)
+                         (request.auth.uid in existing().memberUids &&
+                          request.auth.uid != existing().adminUserId &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])) ||
+                         // Action 3: Circle admin updates settings / membership
+                         (existing().adminUserId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'description', 'privacySetting', 'discoverable',
+                            'memberLimit', 'memberUids', 'memberCount', 'blockedUids',
+                            'checkInDay', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && (existing().adminUserId == request.auth.uid || isAdmin());
+
+      // Circle Members subcollection
+      match /members/{memberId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().circleMemberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(memberId) &&
+                         memberId == request.auth.uid &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().circleId == circleId &&
+                         incoming().keys().hasAll([
+                           'userId', 'circleId', 'displayName', 'goalTitle', 'weeklyTarget',
+                           'weeklyCompleted', 'streakCount', 'shareProgress', 'role', 'status',
+                           'circleMemberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'circleId', 'displayName', 'goalTitle', 'weeklyTarget',
+                           'weeklyCompleted', 'streakCount', 'shareProgress', 'role', 'status',
+                           'circleMemberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCircleMember(incoming()) &&
+                         existsAfter(/databases/$(database)/documents/circles/$(circleId)) &&
+                         isCircleMemberAfter(circleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(memberId) &&
+                         isValidCircleMember(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().circleId == existing().circleId &&
+                         incoming().createdAt == existing().createdAt && (
+                           isAdmin() ||
+                           // Action 1: Member updates own progress card
+                           (existing().userId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'displayName', 'goalTitle', 'weeklyTarget', 'weeklyCompleted',
+                              'streakCount', 'shareProgress', 'status', 'circleMemberUids', 'updatedAt'
+                            ])) ||
+                           // Action 2: Circle member syncs denormalized circleMemberUids on join/leave
+                           ((isCircleMemberGet(circleId) || isCircleMemberAfter(circleId)) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['circleMemberUids', 'updatedAt'])) ||
+                           // Action 3: Circle admin removes/updates member status
+                           (get(/databases/$(database)/documents/circles/$(circleId)).data.adminUserId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'circleMemberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() && (
+          existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/circles/$(circleId)).data.adminUserId == request.auth.uid ||
+          isAdmin()
+        );
+      }
+
+      // Circle Weekly Check-ins subcollection
+      match /checkins/{checkinId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().circleMemberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(checkinId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().circleId == circleId &&
+                         incoming().keys().hasAll([
+                           'circleId', 'userId', 'authorName', 'weekKey', 'completedActions',
+                           'blockers', 'nextPriority', 'reactions', 'circleMemberUids',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'circleId', 'userId', 'authorName', 'weekKey', 'completedActions',
+                           'blockers', 'nextPriority', 'reactions', 'circleMemberUids',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCheckin(incoming()) &&
+                         isCircleMemberGet(circleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(checkinId) &&
+                         isValidCheckin(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().circleId == existing().circleId &&
+                         incoming().createdAt == existing().createdAt && (
+                           isAdmin() ||
+                           // Action 1: Author edits own check-in
+                           (existing().userId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'completedActions', 'blockers', 'nextPriority', 'updatedAt'
+                            ])) ||
+                           // Action 2: Circle member reacts to check-in
+                           (isCircleMemberGet(circleId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt'])) ||
+                           // Action 3: Member syncs circleMemberUids on join/leave
+                           ((isCircleMemberGet(circleId) || isCircleMemberAfter(circleId)) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['circleMemberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+
+      // Circle Challenges subcollection
+      match /challenges/{challengeId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().circleMemberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(challengeId) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().circleId == circleId &&
+                         incoming().keys().hasAll([
+                           'circleId', 'createdByUid', 'name', 'goalCategory', 'targetAction',
+                           'durationDays', 'startDate', 'endDate', 'status', 'participantUids',
+                           'dailyCheckins', 'circleMemberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'circleId', 'createdByUid', 'name', 'goalCategory', 'targetAction',
+                           'durationDays', 'startDate', 'endDate', 'status', 'participantUids',
+                           'dailyCheckins', 'circleMemberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidChallenge(incoming()) &&
+                         get(/databases/$(database)/documents/circles/$(circleId)).data.adminUserId == request.auth.uid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(challengeId) &&
+                         isValidChallenge(incoming()) &&
+                         existing().status != 'COMPLETED' &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().circleId == existing().circleId &&
+                         incoming().createdAt == existing().createdAt && (
+                           isAdmin() ||
+                           // Action 1: Circle member joins, opts out, marks daily participation, or marks ended
+                           (isCircleMemberGet(circleId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'participantUids', 'dailyCheckins', 'status', 'updatedAt'
+                            ])) ||
+                           // Action 2: Member syncs circleMemberUids on join/leave
+                           ((isCircleMemberGet(circleId) || isCircleMemberAfter(circleId)) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['circleMemberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() && (existing().createdByUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Admin-curated Resources & Opportunities
+    match /resources/{resourceId} {
+      allow get, list: if isSignedIn() && (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(resourceId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'title', 'description', 'category', 'resourceType', 'kind',
+                         'link', 'locationRelevance', 'published', 'createdByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'description', 'category', 'resourceType', 'kind',
+                         'link', 'locationRelevance', 'published', 'createdByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidResourceItem(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(resourceId) &&
+                       isValidResourceItem(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin();
+    }
+
+    // Safety Reports Moderation Queue
+    match /reports/{reportId} {
+      allow get, list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll([
+                         'reporterUid', 'targetType', 'targetId', 'reason', 'details',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'reporterUid', 'targetType', 'targetId', 'circleId', 'reason', 'details',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidReport(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // Retention & Feature Usage Analytics
+    match /analytics_events/{eventId} {
+      allow get, list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'eventType', 'metadata', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'eventType', 'metadata', 'createdAt']) &&
+                       isValidAnalyticsEvent(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}
